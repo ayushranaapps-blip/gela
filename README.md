@@ -1,67 +1,310 @@
-# GELA
+# <div align="center">
 
-Open-source AI orchestration. Connect multiple AI models (with your own API keys) and run them as a team: a **Leader** plans, **Workers** do the parts in parallel, **Managers** review, and the Leader writes the final answer.
+# 
 
-Runs on your computer. No database. No `npm install`. No account.
+# \# GELA
 
-## Run it
+# 
 
-1. Install [Node.js](https://nodejs.org) 18 or newer.
-2. In this folder run:
+# \*\*Open-source AI orchestration. Turn multiple AI models into one team.\*\*
 
-```
-node server.js
-```
+# 
 
-(Windows: double-click `start.bat`. Mac/Linux: `./start.sh`.)
+# Connect any models with your own API keys. A \*\*Leader\*\* plans, \*\*Workers\*\* run in parallel, \*\*Managers\*\* review, and the Leader delivers the final answer.
 
-3. Open http://localhost:3000
+# 
 
-It starts with a built-in **Demo** model so you can try the whole flow without any key.
+# !\[License](https://img.shields.io/badge/license-MIT-green) !\[Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen) !\[Dependencies](https://img.shields.io/badge/dependencies-0-blue) !\[Database](https://img.shields.io/badge/database-none-orange)
 
-## Use real models
+# 
 
-Open the **Models** tab → add a model → paste your API key → click **Test**.
-Then open the **Team** tab and give each agent the model you want.
+# !\[GELA](gela-screenshot.png)
 
-| Provider | Notes |
-|---|---|
-| OpenAI, Anthropic, Google Gemini | paste key + model id |
-| OpenRouter, Groq | paste key + model id |
-| Ollama, LM Studio | local models, no key needed |
-| Custom OpenAI-compatible | set the Base URL (ending in `/v1`) |
+# 
 
-Different agents can use different providers in the same team.
+# </div>
 
-## How a run works
+# 
 
-1. **Leader** splits your task into subtasks and assigns them to Workers (JSON plan).
-2. **Workers** run their subtasks in parallel.
-3. **Managers** (optional) review and merge the outputs.
-4. **Leader** writes the final answer.
+# \---
 
-If the Leader's plan is not valid JSON, GELA falls back to giving every Worker the full task.
+# 
 
-## Your data
+# \## Why GELA
 
-Everything is stored in plain JSON in the `data/` folder (`config.json`, `runs.json`). API keys are stored there in plain text and are only sent to the provider you chose. Do not commit or share that folder (it is in `.gitignore`).
+# 
 
-The server only listens on `127.0.0.1`, checks the Host header, and requires a custom header on every write request, so other websites cannot use it.
+# \- \*\*Runs on your computer.\*\* No cloud, no account, no database.
 
-## Change the port
+# \- \*\*Zero dependencies.\*\* No `npm install`. Just Node.js.
 
-```
-PORT=3001 node server.js
-```
+# \- \*\*Bring your own keys.\*\* Your API keys stay in a local file and go only to the provider you pick.
 
-## Files
+# \- \*\*Mix models in one team.\*\* Claude as Leader, GPT as Worker, a local Llama as Reviewer. Your call.
 
-- `server.js` : server, provider calls, orchestration
-- `public/index.html` : the whole UI
-- `data/` : created on first run
+# \- \*\*Role-based teams.\*\* Leader, Manager and Worker roles with custom instructions per agent.
 
-## Contributing
+# \- \*\*Live view.\*\* Watch every agent work in real time, then browse past runs in History.
 
-Pull requests welcome. Ideas: more providers, streaming tokens, per-agent tools, saved team templates, export runs.
+# \- \*\*Easy to hack.\*\* The whole app is two files: `server.js` and `public/index.html`.
 
-MIT License.
+# 
+
+# \## Quick start
+
+# 
+
+# 1\. Install \[Node.js](https://nodejs.org) 18 or newer.
+
+# 2\. Get GELA:
+
+# 
+
+# ```
+
+# git clone https://github.com/ayushranaapps-blip/gela.git
+
+# cd gela
+
+# node server.js
+
+# ```
+
+# 
+
+# &#x20;  (Or download the ZIP from GitHub and run `node server.js` inside the folder. Windows: double-click `start.bat`. Mac/Linux: `./start.sh`.)
+
+# 
+
+# 3\. Open \*\*http://localhost:3000\*\*
+
+# 
+
+# GELA starts with a built-in \*\*Demo\*\* model, so you can try the full flow without any API key.
+
+# 
+
+# \## Use real models
+
+# 
+
+# 1\. Open the \*\*Models\*\* tab, click add, paste your API key, then press \*\*Test\*\*.
+
+# 2\. Open the \*\*Team\*\* tab and give each agent the model you want.
+
+# 3\. Go to \*\*Run\*\*, describe a task, and press \*\*Run team\*\*.
+
+# 
+
+# | Provider | What you need |
+
+# |---|---|
+
+# | OpenAI | API key + model id |
+
+# | Anthropic (Claude) | API key + model id |
+
+# | Google Gemini | API key + model id |
+
+# | OpenRouter | API key + model id (e.g. `openai/gpt-4o-mini`) |
+
+# | Groq | API key + model id |
+
+# | Ollama (local) | Model name. No key needed. |
+
+# | LM Studio (local) | Loaded model name. No key needed. |
+
+# | Custom OpenAI-compatible | Base URL ending in `/v1` + model id |
+
+# 
+
+# Different agents can use different providers in the same team.
+
+# 
+
+# \## How a run works
+
+# 
+
+# ```
+
+# &#x20;Your task
+
+# &#x20;   |
+
+# &#x20;   v
+
+# &#x20;LEADER  -- splits the task into subtasks (JSON plan)
+
+# &#x20;   |
+
+# &#x20;   v
+
+# &#x20;WORKERS -- each does a subtask, in parallel
+
+# &#x20;   |
+
+# &#x20;   v
+
+# &#x20;MANAGERS (optional) -- review, find gaps, merge
+
+# &#x20;   |
+
+# &#x20;   v
+
+# &#x20;LEADER  -- writes the final answer
+
+# ```
+
+# 
+
+# If the Leader's plan is not valid JSON, GELA falls back to giving every Worker the full task. If one Worker fails, the rest continue. If the Leader fails, the run stops and shows the error.
+
+# 
+
+# \## Roles
+
+# 
+
+# | Role | Job | Needed? |
+
+# |---|---|---|
+
+# | Leader | Plans the work and writes the final answer | Yes, at least one |
+
+# | Worker | Executes subtasks in parallel | Yes, at least one |
+
+# | Manager | Reviews the Workers' output and merges it | Optional |
+
+# 
+
+# Agent names must be unique, because the Leader assigns work by name.
+
+# 
+
+# \## Your data and security
+
+# 
+
+# \- Everything is stored as plain JSON in the `data/` folder (`config.json`, `runs.json`).
+
+# \- API keys are stored there \*\*in plain text\*\* and sent only to the provider you chose. Never commit or share `data/` (it is in `.gitignore`).
+
+# \- The server listens only on `127.0.0.1`, checks the Host header, and requires a custom header on every write request, so other websites cannot talk to it.
+
+# \- Don't expose the port to the internet. GELA has no login.
+
+# 
+
+# \## Configuration
+
+# 
+
+# Change the port:
+
+# 
+
+# ```
+
+# \# Mac / Linux
+
+# PORT=3001 node server.js
+
+# 
+
+# \# Windows (cmd)
+
+# set PORT=3001 \&\& node server.js
+
+# ```
+
+# 
+
+# \## Troubleshooting
+
+# 
+
+# | Problem | Fix |
+
+# |---|---|
+
+# | `Port 3000 is busy` | Use another port (see above) |
+
+# | `HTTP 401` in Test | Wrong or missing API key |
+
+# | `HTTP 404` / model not found | Wrong model id for that provider |
+
+# | `Network error: ENOTFOUND` | No internet, or wrong Base URL |
+
+# | Ollama / LM Studio fails | Make sure the app is running and the model is loaded |
+
+# | "No Leader / No Worker" warning | Add one in the Team tab |
+
+# 
+
+# \## Project structure
+
+# 
+
+# ```
+
+# gela/
+
+# &#x20; server.js          server, provider calls, orchestration
+
+# &#x20; public/index.html  the whole UI
+
+# &#x20; data/              created on first run (your settings + history)
+
+# &#x20; start.bat          Windows launcher
+
+# &#x20; start.sh           Mac / Linux launcher
+
+# ```
+
+# 
+
+# \## Roadmap
+
+# 
+
+# \- \[ ] Streaming tokens
+
+# \- \[ ] Per-agent tools
+
+# \- \[ ] Saved team templates
+
+# \- \[ ] Export runs (Markdown / JSON)
+
+# \- \[ ] More providers
+
+# \- \[ ] Cost and token tracking
+
+# 
+
+# \## Contributing
+
+# 
+
+# Pull requests are welcome. Fork the repo, make your change, and open a PR. Bug reports and ideas go in Issues.
+
+# 
+
+# \## Follow the project
+
+# 
+
+# Built by \*\*Ayush\*\*. Instagram: \[@elcohole](https://instagram.com/elcohole)
+
+# 
+
+# If GELA is useful to you, give it a star on GitHub.
+
+# 
+
+# \## License
+
+# 
+
+# MIT. See \[LICENSE](LICENSE).
+
