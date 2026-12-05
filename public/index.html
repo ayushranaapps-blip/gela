@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GELA</title>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf8;--ink:#2b2620;--mute:#7a6f60;--line:#e2d9c8;--acc:#8a5a2b;--accbg:#f0e4d0;--err:#a8321f;--ok:#2f6b3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;align-items:center;gap:28px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+.logo{font:700 22px Georgia,serif;letter-spacing:.5px}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;padding:7px 14px;border-radius:8px;font:inherit;color:var(--mute);cursor:pointer}
+nav button.on{background:var(--accbg);color:var(--ink)}
+main{max-width:860px;margin:0 auto;padding:24px 20px 80px}
+h2{font:600 20px Georgia,serif;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.muted{color:var(--mute);font-size:13px}
+.err{color:var(--err)} .ok{color:var(--ok)}
+textarea,input,select{width:100%;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{resize:vertical}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+button.danger{color:var(--err)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--accbg);color:var(--acc);margin-left:6px}
+.step .head{display:flex;justify-content:space-between;gap:10px}
+.step pre,.final pre,pre.out{white-space:pre-wrap;word-wrap:break-word;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:8px 0 0}
+.final{border-color:var(--acc)}
+.final[hidden]{display:none}
+.st-running{color:var(--acc)} .st-done{color:var(--ok)} .st-error{color:var(--err)}
+.warn{background:#fbeede;border:1px solid #ecd2ab;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:14px}
+details summary{cursor:pointer}
+</style>
+</head>
+<body>
+<header><div class="logo">GELA</div><nav id="nav"></nav></header>
+<main id="main"></main>
+<script>
+const PROVIDERS={demo:'Demo (no key needed)',openai:'OpenAI',anthropic:'Anthropic (Claude)',gemini:'Google Gemini',openrouter:'OpenRouter',groq:'Groq',ollama:'Ollama (local)',lmstudio:'LM Studio (local)',custom:'Custom OpenAI-compatible'};
+const MODEL_HINT={openai:'e.g. gpt-4o-mini',anthropic:'e.g. claude-sonnet-5-5',gemini:'e.g. gemini-2.5-flash',openrouter:'e.g. openai/gpt-4o-mini',groq:'e.g. llama-3.3-70b-versatile',ollama:'e.g. llama3.2',lmstudio:'the model loaded in LM Studio',custom:'model id'};
+const NEEDS_KEY=p=>['openai','anthropic','gemini','openrouter','groq'].includes(p);
+
+function h(tag,attrs={},...kids){
+  const e=document.createElement(tag);let val;
+  for(const [k,v] of Object.entries(attrs)){
+    if(k==='value')val=v;
+    else if(k==='class')e.className=v;
+    else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);
+    else if(v===true)e.setAttribute(k,'');
+    else if(v!==false&&v!=null)e.setAttribute(k,v);
+  }
+  for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)));}
+  if(val!==undefined)e.value=val;
+  return e;
+}
+async function api(path,method='GET',body){
+  const r=await fetch('/api'+path,{method,headers:{'content-type':'application/json','x-gela':'1'},body:body?JSON.stringify(body):undefined});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||r.statusText);
+  return d;
+}
+
+let tab='run',cfg={models:[],agents:[]},runs=[],editAgent=null,editModel=null;
+const main=document.getElementById('main'),nav=document.getElementById('nav');
+const modelName=id=>(cfg.models.find(m=>m.id===id)||{}).name||'— no model —';
+
+function renderNav(){
+  nav.replaceChildren(...[['run','Run'],['team','Team'],['models','Models'],['history','History']].map(([k,l])=>
+    h('button',{class:tab===k?'on':'',onclick:()=>{tab=k;editAgent=null;editModel=null;render();}},l)));
+}
+
+/* ---------- Run (persistent view) ---------- */
+const runView=(()=>{
+  const ta=h('textarea',{rows:5,placeholder:'Describe the task for your team…'});
+  const btn=h('button',{class:'primary'},'Run team');
+  const msg=h('span',{class:'muted'});
+  const warn=h('div',{class:'warn',hidden:true});
+  const steps=h('div');
+  const fpre=h('pre');
+  const copy=h('button',{onclick:()=>navigator.clipboard.writeText(fpre.textContent).then(()=>{copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1200);})},'Copy');
+  const final=h('div',{class:'card final',hidden:true},h('div',{class:'row'},h('b',{class:'grow'},'Final answer'),copy),fpre);
+  const els=new Map();
+  const root=h('div',{},h('h2',{},'Give your team a task'),warn,h('div',{class:'card'},ta,h('div',{class:'row',style:'margin-top:10px'},btn,msg)),steps,final);
+
+  function upsert(ev){
+    let s=els.get(ev.id);
+    if(!s){
+      s={head:h('b',{}),st:h('span',{}),body:h('pre')};
+      const card=h('div',{class:'card step'},h('div',{class:'head'},s.head,s.st),s.body);
+      steps.append(card);els.set(ev.id,s);
+    }
+    s.head.replaceChildren(ev.agent,h('span',{class:'tag'},ev.role),' · '+ev.title);
+    s.st.textContent=ev.status==='running'?'working…':ev.status;
+    s.st.className='st-'+ev.status;
+    if(ev.text!==undefined)s.body.textContent=ev.text;
+  }
+  function handle(ev){
+    if(ev.type==='step')upsert(ev);
+    else if(ev.type==='final'){fpre.textContent=ev.text;final.hidden=false;}
+    else if(ev.type==='error'){msg.textContent='Error: '+ev.error;msg.className='err';}
+    else if(ev.type==='done'&&!msg.classList.contains('err')){msg.textContent='Done';msg.className='ok';}
+  }
+  btn.onclick=async()=>{
+    const task=ta.value.trim();if(!task)return;
+    btn.disabled=true;msg.textContent='Running…';msg.className='muted';
+    steps.replaceChildren();els.clear();final.hidden=true;
+    try{
+      const r=await fetch('/api/run',{method:'POST',headers:{'content-type':'application/json','x-gela':'1'},body:JSON.stringify({task})});
+      if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||r.statusText);}
+      const reader=r.body.getReader(),dec=new TextDecoder();let buf='';
+      for(;;){
+        const {done,value}=await reader.read();if(done)break;
+        buf+=dec.decode(value,{stream:true});
+        let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(line)handle(JSON.parse(line));}
+      }
+    }catch(e){msg.textContent='Error: '+e.message;msg.className='err';}
+    btn.disabled=false;
+    loadRuns();
+  };
+  root.refresh=()=>{
+    const hasL=cfg.agents.some(a=>a.role==='Leader'),hasW=cfg.agents.some(a=>a.role==='Worker');
+    warn.hidden=hasL&&hasW;
+    if(!warn.hidden)warn.textContent='Your team needs at least one Leader and one Worker. Add them in the Team tab.';
+  };
+  return root;
+})();
+
+/* ---------- Team ---------- */
+function teamView(){
+  const wrap=h('div',{},h('h2',{},'Your team'),h('p',{class:'muted'},'The Leader plans and writes the final answer. Workers do the subtasks in parallel. Managers review the work. Each agent can use a different model.'));
+  for(const a of cfg.agents){
+    wrap.append(h('div',{class:'card row'},
+      h('div',{class:'grow'},h('b',{},a.name),h('span',{class:'tag'},a.role),h('div',{class:'muted'},modelName(a.modelId)+(a.prompt?' · '+a.prompt.slice(0,90):''))),
+      h('button',{onclick:()=>{editAgent=a;render();}},'Edit'),
+      h('button',{class:'danger',onclick:async()=>{if(confirm('Delete '+a.name+'?')){cfg=await api('/agents/'+a.id,'DELETE');render();}}},'Delete')));
+  }
+  const a=editAgent||{name:'',role:'Worker',modelId:cfg.models[0]?.id||'',prompt:''};
+  const name=h('input',{value:a.name,maxlength:40,placeholder:'e.g. Nova'});
+  const role=h('select',{value:a.role},['Leader','Manager','Worker'].map(r=>h('option',{value:r},r)));
+  const mdl=h('select',{value:a.modelId},cfg.models.length?cfg.models.map(m=>h('option',{value:m.id},m.name)):h('option',{value:''},'Add a model first'));
+  const prompt=h('textarea',{rows:3,placeholder:'Optional: personality, expertise, rules…'},a.prompt);
+  const err=h('div',{class:'err'});
+  wrap.append(h('div',{class:'card'},h('b',{},editAgent?'Edit agent':'Add agent'),
+    h('label',{},'Name'),name,h('label',{},'Role'),role,h('label',{},'Model'),mdl,h('label',{},'Instructions'),prompt,
+    h('div',{class:'row',style:'margin-top:12px'},
+      h('button',{class:'primary',onclick:async()=>{try{cfg=await api('/agents','POST',{id:editAgent?.id,name:name.value,role:role.value,modelId:mdl.value,prompt:prompt.value});editAgent=null;render();}catch(e){err.textContent=e.message;}}},editAgent?'Save':'Add agent'),
+      editAgent&&h('button',{onclick:()=>{editAgent=null;render();}},'Cancel'),err)));
+  return wrap;
+}
+
+/* ---------- Models ---------- */
+function modelsView(){
+  const wrap=h('div',{},h('h2',{},'Models'),h('p',{class:'muted'},'API keys are saved only in the data/ folder on this computer and are sent only to the provider you pick.'));
+  for(const m of cfg.models){
+    const res=h('div',{class:'muted'});
+    wrap.append(h('div',{class:'card'},h('div',{class:'row'},
+      h('div',{class:'grow'},h('b',{},m.name),h('span',{class:'tag'},PROVIDERS[m.provider]||m.provider),h('div',{class:'muted'},m.provider==='demo'?'Built-in fake model for trying GELA':m.model+(m.hasKey?' · key saved':NEEDS_KEY(m.provider)?' · NO KEY':''))),
+      h('button',{onclick:async(e)=>{e.target.disabled=true;res.textContent='Testing…';res.className='muted';try{const r=await api('/models/'+m.id+'/test','POST');res.textContent=r.ok?'Works: '+r.reply:'Failed: '+r.error;res.className=r.ok?'ok':'err';}catch(x){res.textContent=x.message;res.className='err';}e.target.disabled=false;}},'Test'),
+      h('button',{onclick:()=>{editModel=m;render();}},'Edit'),
+      h('button',{class:'danger',onclick:async()=>{if(confirm('Delete '+m.name+'?')){cfg=await api('/models/'+m.id,'DELETE');render();}}},'Delete')),res));
+  }
+  const m=editModel||{name:'',provider:'openai',model:'',baseUrl:'',hasKey:false};
+  const name=h('input',{value:m.name,placeholder:'e.g. My GPT'});
+  const prov=h('select',{value:m.provider},Object.entries(PROVIDERS).map(([k,v])=>h('option',{value:k},v)));
+  const mid=h('input',{value:m.model==='demo'?'':m.model});
+  const base=h('input',{value:m.baseUrl,placeholder:'https://…/v1'});
+  const key=h('input',{type:'password',autocomplete:'off',placeholder:m.hasKey?'saved — leave blank to keep':'paste API key'});
+  const fMid=h('div',{},h('label',{},'Model id'),mid),fBase=h('div',{},h('label',{},'Base URL'),base),fKey=h('div',{},h('label',{},'API key'),key);
+  const sync=()=>{const p=prov.value;fMid.hidden=p==='demo';fBase.hidden=p!=='custom';fKey.hidden=p==='demo'||p==='ollama'||p==='lmstudio';mid.placeholder=MODEL_HINT[p]||'';};
+  prov.addEventListener('change',sync);sync();
+  const err=h('div',{class:'err'});
+  wrap.append(h('div',{class:'card'},h('b',{},editModel?'Edit model':'Add model'),
+    h('label',{},'Name'),name,h('label',{},'Provider'),prov,fMid,fBase,fKey,
+    h('div',{class:'row',style:'margin-top:12px'},
+      h('button',{class:'primary',onclick:async()=>{try{cfg=await api('/models','POST',{id:editModel?.id,name:name.value,provider:prov.value,model:mid.value,baseUrl:base.value,apiKey:key.value});editModel=null;render();}catch(e){err.textContent=e.message;}}},editModel?'Save':'Add model'),
+      editModel&&h('button',{onclick:()=>{editModel=null;render();}},'Cancel'),err)));
+  return wrap;
+}
+
+/* ---------- History ---------- */
+function historyView(){
+  const wrap=h('div',{},h('h2',{},'History'));
+  if(!runs.length)wrap.append(h('p',{class:'muted'},'No runs yet.'));
+  for(const r of runs){
+    wrap.append(h('div',{class:'card'},h('details',{},
+      h('summary',{},h('b',{},r.task.slice(0,90)+(r.task.length>90?'…':'')),h('span',{class:'muted'},'  '+new Date(r.createdAt).toLocaleString())),
+      r.error&&h('div',{class:'err',style:'margin-top:8px'},'Error: '+r.error),
+      r.final&&h('div',{},h('label',{},'Final answer'),h('pre',{class:'out'},r.final)),
+      h('details',{style:'margin-top:8px'},h('summary',{class:'muted'},r.steps.length+' steps'),
+        r.steps.map(s=>h('div',{style:'margin-top:8px'},h('b',{},s.agent),h('span',{class:'tag'},s.role),' · '+s.title,h('pre',{class:'out'},s.text||'')))),
+      h('div',{style:'margin-top:10px'},h('button',{class:'danger',onclick:async()=>{runs=await api('/runs/'+r.id,'DELETE');render();}},'Delete')))));
+  }
+  return wrap;
+}
+
+function render(){
+  renderNav();
+  if(tab==='run'){runView.refresh();main.replaceChildren(runView);}
+  else if(tab==='team')main.replaceChildren(teamView());
+  else if(tab==='models')main.replaceChildren(modelsView());
+  else main.replaceChildren(historyView());
+}
+async function loadRuns(){try{runs=await api('/runs');if(tab==='history')render();}catch{}}
+(async()=>{try{cfg=await api('/config');runs=await api('/runs');}catch(e){main.textContent='Cannot reach the GELA server: '+e.message;return;}render();})();
+</script>
+</body>
+</html>
