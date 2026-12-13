@@ -147,6 +147,7 @@ Pull requests are welcome. Fork the repo, make your change, and open a PR. Bug r
 Built by **Ayush**. Instagram: [@elcohole](https://instagram.com/elcohole)
 
 If GELA is useful to you, give it a star on GitHub.
+Follow me on Instagram and DM me if you want any tool. 
 
 ## License
 
